@@ -38,12 +38,12 @@ certified to 0.1\%, and one never solves the equation but converges. Neural
 networks that predict the coefficients of a reduced basis emit admissible fields and
 receive valid per-prediction bounds, at most 0.0021\% wide inside their training range
 and 0.3--25\% wide outside it, where 90\% conformal intervals cover none of 14 tests.
-Untuned Fourier neural operators with free nodal outputs receive valid but
-uninformative bounds. On a uniform grid, interpolation onto the certificate grid limits
-them, and on the certificate grid, thin cells turn small nodal errors into large
-energy errors. Energy-norm training narrows the certified interval
-tenfold, and projecting the nodal-loss outputs onto the reduced basis narrows it by two to four
-orders of magnitude, still uninformative. The guarantee
+A Fourier neural operator with free nodal outputs on the certificate grid receives
+valid but uninformative bounds, since cells as thin as 1~nm turn small nodal errors
+into large energy errors. When it outputs its fields on a triangle mesh refined only
+at the electrode corners and is trained in the energy norm with twice as many Fourier
+modes, its bounds are 0.57--0.84\% wide in all 12 tests inside its training range
+and valid but wide outside it. The guarantee
 concerns the stated model and holds for any output, wherever its input lies. It is
 informative only when the output is accurate in energy on a grid that resolves the
 problem.
@@ -58,7 +58,8 @@ verified numerics.
 Simulations governed by partial differential equations (PDEs) used to be set up,
 meshed, and checked by an expert, run by run. Increasingly, no expert reviews each run. Design
 loops run thousands of simulations unattended, engineers ask large language models
-(LLMs) to write solvers, and learned surrogates predict full fields in milliseconds.
+(LLMs) to write solvers, and learned surrogates predict full fields in milliseconds, for instance in cardiac mechanics
+\cite{carrara2026}.
 None of these settings provides evidence that a particular output is accurate.
 
 The standard forms of evidence do not cover these cases. Code verification, for instance
@@ -71,7 +72,9 @@ that the solution converges, but a solver of the wrong equations converges just 
 well. A learned surrogate has no grid to refine, so a mesh study does not apply. Test-set and split-conformal
 guarantees \cite{angelopoulos2023} are marginal, holding on
 average over random draws from the calibration distribution rather than for a given
-input or under a distribution shift. Distribution-free conditional coverage is
+input or under a distribution shift. Optimal-transport dropout \cite{lorenzon2026} and
+other learned predictive distributions are assessed for calibration in the same
+averaged sense. Distribution-free conditional coverage is
 impossible in general \cite{vovk2013,barber2021}.
 
 In earlier work \cite{dovelos2026}, we separated the question ``was the stated model
@@ -88,26 +91,29 @@ given output, independently of the solver. Its experiments relied mainly on our 
 solver.
 
 This paper applies the unchanged checker to solvers other than our own, against the
-same specification and without a reference solution. In particular, it provides
+same specification and without a reference solution. In particular, it provides:
 \begin{itemize}
-\item certificates from FEniCSx \cite{baratta2023}, a widely used finite-element
+\item Certificates from FEniCSx \cite{baratta2023}, a widely used finite-element
 package. On the certificate grid, its native certificate receives the same bounds as
 our own solver, and on its own meshes, its certificates are compared with a mesh
-study (Section~\ref{sec:e1});
-\item five plausible bugs in a correct solver and three solvers written by LLMs. A
+study (Section~\ref{sec:e1}).
+\item Five plausible bugs in a correct solver and three solvers written by LLMs. A
 mesh study accepts the six wrong programs that ran, while the certificate rejects,
-refutes, or leaves unsupported each of them (Section~\ref{sec:e2});
-\item learned reduced-order surrogates with one and two inputs, which are neural
+refutes, or leaves unsupported each of them (Section~\ref{sec:e2}).
+\item Learned reduced-order surrogates with one and two inputs, which are neural
 networks that predict the coefficients of a proper orthogonal decomposition (POD)
 basis. They emit exactly admissible certificates and receive valid bounds for each
 prediction, inside and outside their training range, and they are compared with
 conformal intervals and a functional majorant on the same predictions
-(Section~\ref{sec:e3});
-\item Fourier neural operators (FNOs) with free nodal outputs. On a uniform grid,
-they are limited by the transfer to the certificate grid, and on the certificate
-grid, small nodal errors hide fields that are not accurate in energy. Projecting
-their outputs onto the POD basis narrows the bounds by orders of magnitude, but not
-enough to make them informative (Section~\ref{sec:e3}).
+(Section~\ref{sec:e3}).
+\item Fourier neural operators (FNOs). The bounds of an FNO with output on a uniform
+grid are limited by the transfer onto the certificate grid. On the certificate grid
+itself, cells as thin as \SI{1}{nm} turn the small nodal errors of an FNO with free
+nodal outputs into large energy errors, so its bounds are valid but uninformative.
+When its output is mapped onto a triangle mesh with small cells only at the electrode
+corners and it is trained in the energy norm with twice as many Fourier modes, an FNO
+receives bounds narrower than our 1\% target for a surrogate in all 12 tests inside
+its training range (Section~\ref{sec:e3}).
 \end{itemize}
 Section~\ref{sec:related} reviews related work, and Section~\ref{sec:recap}
 summarizes the certificate and the checker, and it defines the test problem and the
@@ -163,7 +169,9 @@ LLMs can generate PDE solvers that perform well on representative problems
 equations. On a multiphysics benchmark, 39--40\% of generated input files did so,
 which was found by reconstructing the encoded PDE and comparing it with the intended
 one \cite{song2026}. Such checks are structural and do not bound the error
-of an output. In this paper, one checker verifies a finite-element package,
+of an output. Teams of LLM agents also compose preconditioned solvers from Krylov
+methods, preconditioners, and neural operators, and rank them by their error against a
+direct reference solution \cite{lee2026}. In this paper, one checker verifies a finite-element package,
 LLM-written programs, plausible bugs, and learned surrogates without change. It is
 independent of every solver, and its bounds include rounding error. Because the learned
 reduced-order surrogates supply exactly admissible certificates, no Friedrichs-type
@@ -216,9 +224,11 @@ Figure~\ref{fig:process} shows the three ways in which an output reaches the
 checker. A solver may return both fields, which we call a \emph{native} certificate.
 It may return only a potential on the certificate grid, which the adapter completes.
 It may also return a field on another grid, which must first be transferred onto the
-certificate grid and given exact boundary values. In every case, the checker returns
-a guaranteed interval for the stated model, and the routes differ only in which
-bounds come from the solver and in cost.
+certificate grid and given exact boundary values. We call this route the
+\emph{transfer} route. If that output includes the stream function, the adapter is not needed. In
+every case, the checker returns a guaranteed interval for the stated model. The
+routes differ in which bounds come from the solver and in cost, and on the transfer
+route, the interval concerns the transferred fields.
 
 \begin{figure}[t]
 \centering
@@ -232,8 +242,8 @@ bounds come from the solver and in cost.
   {\scriptsize FEniCSx with its dual solve; reduced-order surrogates; a neural operator on the certificate grid}};
 \node[untrusted, text width=50mm, below=of native] (pot) {\textbf{Potential only:} $v$\\
   {\scriptsize programs written by LLMs; plausible bugs}};
-\node[untrusted, text width=50mm, below=of pot] (other) {\textbf{Another grid:} $v$ elsewhere\\
-  {\scriptsize FEniCSx on its own mesh; a neural operator on a uniform grid}};
+\node[untrusted, text width=50mm, below=of pot] (other) {\textbf{Another grid:} $v$, or $v$ and $F$\\
+  {\scriptsize FEniCSx on its own mesh; neural operators on a uniform grid and on a triangle mesh}};
 \node[untrusted, dashed, text width=21mm, right=of pot] (ad) {\textbf{Adapter}\\ {\scriptsize fits $F$: a dual solve}};
 \node[box, text width=17mm, right=of ad |- native] (cert) {Certificate\\ $(v,F)$};
 \node[test, right=9mm of cert] (t1) {\textbf{1.~Specification check}\\
@@ -248,17 +258,19 @@ bounds come from the solver and in cost.
   {\scriptsize rejected if test 1 fails; otherwise proven bounds, against which a claim is certified, refuted, or unsupported}};
 \draw[arr] (native) -- (cert);
 \draw[arr] (pot) -- (ad);
-\draw[arr] (other.east) -| node[pos=0.25, above, font=\scriptsize] {transfer} (ad.south);
+\draw[arr] (other.east) -| node[pos=0.25, above, font=\scriptsize] {transfer, $v$ only} (ad.south);
 \draw[arr] (ad.east) -| (cert.south);
+\draw[arr] ([yshift=-2.5mm]other.east) -| node[pos=0.3, below, font=\scriptsize] {transfer, with $F$} ([xshift=5mm]cert.south);
 \draw[arr] (cert.east) -- (cert.east -| chk.west);
 \draw[arr] (spec) -- (chk);
 \draw[arr] (chk) -- (out);
 \end{tikzpicture}
 \caption{Three routes from a solver's output to the checker, with the examples of
-this paper. Untrusted components (any solver, the adapter, any transfer) are orange,
-and trusted ones are blue. A native certificate supplies both fields, a
+this paper. Untrusted components (any solver, the adapter) are orange, every transfer
+is untrusted as well, and trusted components are blue. A native certificate supplies both fields, a
 potential-only output is completed by the adapter, which is itself a dual solve, and
-an output on another grid is transferred first. The checker is that of
+an output on another grid is transferred first and completed by the adapter if it
+has no current. The checker is that of
 \cite{dovelos2026}. A certificate that fails the specification check is rejected.
 Otherwise, numerical verification returns proven bounds for the stated model, and
 claims are judged against them.}
@@ -272,13 +284,18 @@ stored in binary64), with a grounded box \SI{50}{mm} away. Its certified impedan
 \SIrange{93.9502742}{93.9502758}{\ohm} (degree 3, $169\times332$ cells, bounds
 rounded outward), serves as the reference. Our solver's certificate has
 $\eta=1.3\times10^{-5}$ against $\lVert c\rVert\approx0.10$ at \SI{1}{V}, a relative
-error of about $10^{-4}$ in the energy norm, and a larger $\eta$ means a less accurate field. For each run, the interval is computed
+error of about $10^{-4}$ in the energy norm, and a larger $\eta$ means a less accurate field.
+For small errors, the relative width of the impedance interval is about
+$(\eta/\lVert c\rVert)^2$, here $2\times10^{-8}$. For each run, the interval is computed
 from that run's fields alone, and its claimed impedance is then compared with it. A
 run has one of five outcomes. It has \emph{crashed} if it produces no valid output,
 and it is \emph{rejected} if its certificate is inadmissible. It is \emph{refuted} if
 its claim lies outside the interval by more than $10^{-6}$ relative, a tolerance for
 its own rounding, and \emph{unsupported} if the claim lies inside but the interval
-does not prove it to 0.1\%. Otherwise, it is \emph{certified}.
+does not prove it to 0.1\%. Otherwise, it is \emph{certified}. For a surrogate, we
+use a width of 1\% as the target, which is ten times the tolerance for a certified
+claim. We call an interval uninformative when it is about as wide as the impedance
+or wider.
 
 \section{The FEniCSx Finite-Element Package}\label{sec:e1}
 
@@ -310,23 +327,6 @@ undecided tiles, and grading only to \SI{1}{\micro m} leaves the bound valid but
 loose. The certificate concerns the potential as evaluated on the certificate grid,
 so it includes the transfer error between the two discretizations.
 
-\begin{table}[t]
-\centering
-\caption{FEniCSx Potential on Its Own Triangular Mesh}\label{tab:e1own}
-\small
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lrcccc}
-\toprule
-FEniCSx & Unknowns & Certified impedance (\si{\ohm}) & $\eta$ & Tiles, median & Claim proven\\
-\midrule
-P2, \SI{0.25}{mm}, \SI{1}{\micro m} grading & 21\,591 & 93.80965--93.95028 & $4.0\times10^{-3}$ & 200\% & no\\
-P2, \SI{0.25}{mm}, \SI{1}{nm} grading & 26\,310 & 93.94985--93.95028 & $2.2\times10^{-4}$ & 32\% & yes\\
-P3, \SI{0.25}{mm}, \SI{1}{nm} grading & 58\,927 & 93.950272--93.950276 & $2.0\times10^{-5}$ & 3.0\% & yes\\
-Certificate grid, native (Q3) & 410\,248 & 93.950274296--93.950275789 & $1.3\times10^{-5}$ & 1.9\% & yes\\
-\bottomrule
-\end{tabular}}
-\par\vspace{2pt}\footnotesize\raggedright Rows 1--3: current from the adapter. P$k$: Lagrange triangles of degree $k$; Q3: degree-3 tensor elements. Tiles: median relative width. ``Claim proven'': FEniCSx's impedance proven to $10^{-5}$. Bounds rounded outward.
-\end{table}
 
 For a comparison with a mesh study, we refined two families of Gmsh meshes by
 factors of two, from 1 to \SI{0.125}{mm}, and scaled the grading slope and the
@@ -344,6 +344,23 @@ safety factor. The certified interval contains the true value on every mesh of b
 families, as it must, and on the ungraded family, its undecided tiles show that the
 mesh is inadequate near the electrode. Figure~\ref{fig:gci} shows both families.
 \section{Plausible Bugs and LLM-Written Solvers}\label{sec:e2}
+\begin{table}[t]
+\centering
+\caption{FEniCSx Potential on Its Own Triangular Mesh}\label{tab:e1own}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrcccc}
+\toprule
+FEniCSx & Unknowns & Certified impedance (\si{\ohm}) & $\eta$ & Tiles, median & Claim proven\\
+\midrule
+P2, \SI{0.25}{mm}, \SI{1}{\micro m} grading & 21\,591 & 93.80965--93.95028 & $4.0\times10^{-3}$ & 200\% & no\\
+P2, \SI{0.25}{mm}, \SI{1}{nm} grading & 26\,310 & 93.94985--93.95028 & $2.2\times10^{-4}$ & 32\% & yes\\
+P3, \SI{0.25}{mm}, \SI{1}{nm} grading & 58\,927 & 93.950272--93.950276 & $2.0\times10^{-5}$ & 3.0\% & yes\\
+Certificate grid, native (Q3) & 410\,248 & 93.950274296--93.950275789 & $1.3\times10^{-5}$ & 1.9\% & yes\\
+\bottomrule
+\end{tabular}}
+\par\vspace{2pt}\footnotesize\raggedright Rows 1--3: current from the adapter. P$k$: Lagrange triangles of degree $k$; Q3: degree-3 tensor elements. Tiles: median relative width. ``Claim proven'': FEniCSx's impedance proven to $10^{-5}$. Bounds rounded outward.
+\end{table}
 
 \begin{figure}[tb]
 \centering
@@ -446,7 +463,9 @@ with one input, the conductivity ratio $\rho$, and with two, $\rho$ and the elec
 length $L$, follow the native route (Section~\ref{sec:rom}).
 A neural operator on a uniform grid follows the transfer route
 (Section~\ref{sec:fno-uniform}), and one on the certificate grid the native route
-again (Section~\ref{sec:fno-grid}). Section~\ref{sec:baselines} compares the
+again (Section~\ref{sec:fno-grid}). An operator whose output is mapped onto a
+triangle mesh follows the transfer route without the adapter
+(Section~\ref{sec:fno-tri}). Section~\ref{sec:baselines} compares the
 certificate with conformal intervals and a functional majorant, and
 Table~\ref{tab:training} gives the training details.
 
@@ -465,10 +484,13 @@ Reduced order, two inputs & 64 solutions, Latin hypercube in $\rho\in[1.7,3.75]$
 \addlinespace
 Neural operator, certificate grid & The same 64 solutions, on the $997\times508$ node grid & FNO, $48\times24$ modes, 32 channels, 4 layers, 2.6 million parameters; inputs $\log\rho$, $L$, node coordinates, mask; outputs $v$ and $\psi$ & Nodal squared error: Adam, batch 2, cosine schedule, 150 epochs on every second node at $2\times10^{-3}$, then 30 on all nodes at $2\times10^{-4}$. Energy of the error (Section~\ref{sec:fno-grid}): 60 and 40 epochs at $10^{-3}$ and $10^{-4}$ & 46 and \SI{38}{min}, GPU\\
 \addlinespace
+Neural operator, triangle output & 64, 128, or 256 FEniCSx solutions on the triangle mesh, nested sets of Latin hypercube samples in the same box & The FNO above with $48\times24$ or $96\times48$ modes (2.6 or 9.8 million parameters; added modes initialized to zero), output interpolated onto cubic elements on 12\,911 triangles & Relative energy of the error with the stiffness matrices of FEniCSx, from the nodal-loss weights; Adam, rate $3\times10^{-5}$, cosine schedule, batch 2, 4\,480 steps; model chosen on 24 calibration members & about \SI{2}{h}, GPU\\
+\addlinespace
 Neural operator, uniform grid & 32 solutions, $\rho\in[1.7,3.75]$, on a $256\times512$ grid & FNO, $32\times32$ modes, 32 channels, 4 layers; inputs $\log\rho$, $r$, $z$, mask; output $v$ & Squared error over the domain and the electrode; Adam, rate $2\times10^{-3}$, cosine schedule, batch 4, 400 epochs & \SI{8.4}{min}, GPU\\
 \bottomrule
 \end{tabular}
-\par\vspace{2pt}\footnotesize\raggedright The reduced-order networks are written in NumPy; the neural operators use the neuraloperator library \cite{kossaifi2024} with PyTorch on the graphics processor of a MacBook Pro (M5 Pro, 48 GB). Training solutions come from our solver at degree 3.
+\par\vspace{2pt}\footnotesize\raggedright The reduced-order networks are written in NumPy; the neural operators use the neuraloperator library \cite{kossaifi2024} with PyTorch on the graphics processor of a MacBook Pro (M5 Pro, 48 GB). Training solutions come from our solver at degree 3, except for the triangle output,
+whose training solutions come from FEniCSx.
 \end{table}
 
 \subsection{Reduced-Order Surrogates}\label{sec:rom}
@@ -485,7 +507,7 @@ cost.
 The second surrogate takes two inputs, $\rho$ and the electrode length
 $L\in[2.5,3.5]$\,mm. Changing $L$ moves only the grid lines above the tissue, so every
 member's certificate grid is the grid for $L=\SI{3}{mm}$ with those lines
-mapped piecewise linearly, and all members share one index grid. On a mapped grid,
+mapped piecewise linearly, and all members share one node numbering. On a mapped grid,
 our solver's certificate has the same quality as on the original grid
 ($\eta=1.3\times10^{-5}$ at $L=\SI{2}{mm}$). Both surrogates are tested inside and
 outside their training range (Table~\ref{tab:e3}).
@@ -615,6 +637,21 @@ fields of the solver, and any combination of POD modes, are consistent across th
 cells, but the outputs of a network that predicts each nodal value freely need not
 be.
 
+Most of the width of the nodal-loss operator's intervals comes from the cells next to
+the electrode and the shaft, where exactly imposed boundary values meet cells
+\SI{1}{nm} thick along the whole surface. In four in-range tests, we replaced the
+operator's values within \SI{10}{\micro m} of the electrode and the shaft by those of
+the reference solution, which reduces the width from $10^3$--$3.5\times10^3$ to 5--17
+times the impedance. The same replacement within \SI{10}{\micro m} of every graded
+grid line reduces it to 1.0--1.6 times. A certificate grid graded less finely has
+fewer thin cells but resolves the lesion map less sharply. Graded to
+\SI{1}{\micro m} instead of \SI{1}{nm}, it has no cell thinner than
+\SI{1}{\micro m}. On that grid, our solver certifies the impedance to a relative
+width of $1.1$--$1.3\times10^{-5}$ but brackets the lesion depth in only 6 of the 12
+tests, against all 12 on the grid graded to \SI{1}{nm}. We resampled the operator's error
+onto this coarser grid and added it to the solver's fields, which still gives widths
+of 0.26--0.58 times the impedance.
+
 We then fine-tuned the operator with a loss that measures what the certificate
 measures, namely the energy of the error of the potential and the complementary
 energy of the error of the stream function, with the boundary values imposed inside
@@ -640,9 +677,26 @@ More modes, 24 or 48, widen the intervals, and for the operator fine-tuned in th
 energy norm, the projection widens them as well ($\eta=15$--20). The reduced-order
 surrogate avoids this problem because its network predicts the coefficients
 themselves, each scaled by its own spread. The projection minimizes the nodal
-$\ell^2$ norm rather than the energy norm. With the basis available, a 12-mode
+$\ell^2$ norm, whereas the certificate measures the energy norm. With the basis available, a 12-mode
 Galerkin solve would give a certificate without any network, so the projection tests
 only whether the operator's own output can be corrected cheaply.
+
+On the certificate grid itself, a local correction removes most of the effect of the
+thin cells. Neural operators have been combined with relaxation methods inside
+iterative solvers before \cite{zhang2024}, and here the sweeps follow the operator's
+prediction. Started from the nodal-loss operator, five symmetric line Gauss--Seidel
+sweeps of our solver's two linear systems give widths of 0.12--0.31\% inside the
+range, and 0.094--0.21\% after the operator is fine-tuned through the sweeps. Each
+sweep solves for all nodes of a grid line at once, alternately along $r$ and $z$. The
+prediction and the sweeps take \SI{1.0}{s}, and assembling the two systems takes
+another \SI{1.25}{s}. The same sweeps started from zero give no informative bound,
+and outside the range they leave every width above 1\%. The conjugate gradient
+method with a two-level p-multigrid preconditioner reaches a relative width of
+$1.4\times10^{-5}$ from zero in three iterations and \SI{1.2}{s}, again without
+assembly, and the operator's prediction as a starting point saves one iteration of
+\SI{0.18}{s}. These corrections iterate on our solver's linear systems, whereas
+Section~\ref{sec:fno-tri} changes only the operator's output.
+
 
 \begin{table}[t]
 \centering
@@ -665,14 +719,92 @@ Reduced order & $8.8\times10^{-5}$--$1.1\times10^{-3}$ & $6.4\times10^{-7}$--$1.
 \centering
 \includegraphics[width=0.9\textwidth]{figs/fig_operator.pdf}
 \caption{Relative width of the certified impedance interval for each of the 20
-tests of the two-input surrogates on the certificate grid (shaded: inside the
-training range). Every interval contains the true impedance. The reduced-order
-surrogate is certified to $6\times10^{-7}$--$2\times10^{-5}$ inside the range and to 0.3--25\%
+tests of the two-input surrogates (shaded: inside the training range). Every interval contains the true impedance. The reduced-order
+surrogate receives widths of $6\times10^{-7}$--$2\times10^{-5}$ inside the range and 0.3--25\%
 outside it. Inside the range, the neural operator's intervals are $10^2$ to $3.5\times10^3$
 times the impedance after training with either loss, and 0.16--4 times after
-projection onto the 12 POD modes of the reduced-order surrogate.}
+projection onto the 12 POD modes of the reduced-order surrogate. With its output
+mapped onto a triangle mesh, the operator trained with the nodal loss receives widths
+of 2.8--5.1\%, and after training in the energy norm with $96\times48$ modes,
+0.57--0.84\% (Section~\ref{sec:fno-tri}).}
 \label{fig:operator}
 \end{figure}
+
+\subsection{A Neural Operator With Output on a Triangle Mesh}\label{sec:fno-tri}
+Because the thin cells of the certificate grid cause most of the width, we kept the
+operator and first changed only its output space. A fixed sparse map interpolates the
+output bilinearly between neighboring nodes of the index grid, in $(r,z)$ for the
+potential and in $(r^2,z)$ for the stream function, and it maps both fields onto
+cubic Lagrange elements on a conforming mesh of 12\,911 triangles, graded by Gmsh
+toward the electrode corners as in Section~\ref{sec:e1}. Its smallest edge is
+\SI{0.94}{nm}, its largest aspect ratio is 1.8 (1 for an equilateral triangle), and
+every triangle whose longest edge is shorter than \SI{1}{\micro m} lies within
+\SI{5}{\micro m} of a corner. As $L$ changes, each vertex moves with the
+piecewise-linear map that moves the lines of the certificate grid
+(Section~\ref{sec:rom}). An added line at $z=\SI{3}{mm}$, where this map changes
+slope, makes it affine on every triangle, so the interpolation is the same for every
+member. The boundary values are then imposed exactly, and both fields are evaluated
+at the nodes of the certificate grid and checked there, as for FEniCSx on its own mesh in
+Section~\ref{sec:e1}, but without the adapter, since the output includes the stream
+function. The certificate therefore bounds the cubic interpolant of the triangle
+fields on the certificate grid, with the boundary values imposed again there. For the
+solutions of FEniCSx, this interval is 8--14\% narrower than a floating-point
+evaluation on the triangle fields themselves. FEniCSx solves the primal and dual problems on this mesh in
+\SI{0.7}{s}. Through this route, its solutions receive $\eta=1.4$--$1.8\times10^{-5}$,
+and they also serve as the training data.
+
+\begin{table}[t]
+\centering
+\caption{A Neural Operator With Output on a Triangle Mesh (12 Tests Inside and 8 Outside the Training Range)}\label{tab:fno-tri}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+Training & Members & Modes & Below 1\%, inside & Width, inside & Width, outside\\
+\midrule
+Nodal loss, no retraining & 64 & $48\times24$ & 0 of 12 & 2.8--5.1\% & 0.18--46\\
+Energy loss on triangles & 64 & $48\times24$ & 5 of 12 & 0.89--1.37\% & 0.079--40\\
+Energy loss on triangles & 128 & $48\times24$ & 5 of 12 & 0.92--1.32\% & 0.098--40\\
+Energy loss on triangles & 256 & $48\times24$ & 5 of 12 & 0.93--1.30\% & 0.098--41\\
+Energy loss on triangles & 256 & $96\times48$ & 12 of 12 & 0.57--0.84\% & 0.089--42\\
+\bottomrule
+\end{tabular}
+\par\vspace{2pt}\footnotesize\raggedright Width: certified width of the impedance interval relative to the impedance, through the certificate grid; below 1\%: the target for a surrogate; outside the range, in multiples of the impedance. All 100 intervals contain the true impedance. A prediction takes \SI{0.27}{s} for every variant.
+\end{table}
+
+Mapped onto the triangles without retraining, the predictions of the nodal-loss
+operator receive bounds 2.8--5.1\% wide inside the range, instead of
+$10^3$--$3.5\times10^3$ times the impedance. We then trained the operator through the
+fixed map, starting from the nodal-loss weights. The loss is the energy of the
+difference between its fields and the primal and dual solutions of FEniCSx, relative
+to the energy of those solutions and computed with the stiffness matrices of the
+same mesh. Because the output and these solutions lie in the same finite-element
+spaces and take the same boundary values, Galerkin orthogonality makes this loss
+equal to $(\eta/\lVert c\rVert)^2$ of the triangle fields less that of the reference
+solutions, about $2\times10^{-8}$, apart from the quadrature of FEniCSx. Inside the
+range, the certified width therefore follows the loss, with a slope of about 1.04 on
+logarithmic axes. For each variant, we kept the weights with the lowest mean loss on
+the 24 calibration members (Table~\ref{tab:training}). With the original $48\times24$
+Fourier modes, training narrows the intervals to 0.89--1.37\%, below the target in 5
+of the 12 tests, and training sets of 128 and 256 members leave them almost unchanged,
+at 0.92--1.32\% and 0.93--1.30\%. Twice as many modes in each direction, $96\times48$ with
+9.8 million parameters, narrow them to 0.57--0.84\%, below the target in all 12 tests
+(Table~\ref{tab:fno-tri} and Figure~\ref{fig:operator}). Inside the training range,
+more Fourier modes therefore narrowed the intervals, whereas more training members
+did not. A prediction takes \SI{0.27}{s} and its check about \SI{1.1}{s}. FEniCSx
+solves the problem on the same mesh in \SI{0.7}{s}, and the same check certifies its
+solution to a relative width of $3\times10^{-8}$. On this two-dimensional problem, the
+certified prediction therefore saves about \SI{0.4}{s} of \SI{1.8}{s}, but its
+interval is 2--3$\times10^5$ times wider.
+
+Outside the training range, no variant receives bounds narrower than the target, and
+every interval contains the true impedance. Mapping the output onto the triangles
+narrows the widths of the nodal-loss operator from $2.4\times10^3$--$1.4\times10^6$ to
+0.18--46 times the impedance. Training in the energy norm narrows them by a factor of
+1.1--2.5, whereas more training members and more Fourier modes change them little, so
+for the larger operator, they are 0.089--42 times the impedance. For the operator
+with $48\times24$ modes, about two thirds of the energy of the potential's error lies
+more than \SI{1}{cm} from the electrode corners, against a fifth inside the range, so
+its error outside the range is global.
 
 \subsection{Conformal Intervals and a Functional Majorant}\label{sec:baselines}
 Split conformal prediction \cite{angelopoulos2023} calibrates an interval around a
@@ -683,11 +815,11 @@ impedance from the potential, its intervals are $6.6\times10^{-7}$ and
 $3.2\times10^{-5}$ of the impedance wide, comparable with the certified widths. Outside
 the range, it covers none of the 14 tests, because the errors there exceed the
 calibrated half-width by a factor of 9 or more, while every certified interval
-contains the true value (Table~\ref{tab:e3} and Figure~\ref{fig:surrogate}). For the
-neural operators trained with the nodal and the energy loss, whose estimates are 98\%
-too low, the conformal intervals inside the range are 1.8--3.6 times the impedance
-wide, narrower than their certified ones, and cover 12 and 10 of the 12 tests,
-respectively. Outside the range, they cover none of the 8.
+contains the true value (Table~\ref{tab:e3} and Figure~\ref{fig:surrogate}). The neural
+operators on the certificate grid, trained with the nodal and the energy loss,
+estimate the impedance 98\% too low. Their conformal intervals inside the range are
+1.8--3.6 times the impedance wide, narrower than their certified ones, and cover 12
+and 10 of the 12 tests, respectively. Outside the range, they cover none of the 8.
 The conformal guarantee holds on average over the calibration distribution and says
 nothing about a shifted input, whereas the certificate holds for each output.
 
@@ -727,10 +859,13 @@ certificate answers both questions for the run at hand, and its width reports th
 quality of that run. For conventional solvers, the two methods are therefore
 complementary, with a mesh study for exploration and a certificate for the runs that
 support a decision. For learned surrogates, the certificate applies to any output and
-is informative when the fields are accurate in energy on the certificate grid. This
-holds for networks that predict POD coefficients, but not for neural operators with
-free nodal outputs, even after projection, because their errors lie in directions
-that the solution barely uses.
+is informative when the fields are accurate in energy on the certificate grid. Networks
+that predict POD coefficients, and a neural operator whose output lies on a mesh
+without long thin cells, gave such fields. The same operator with free nodal outputs
+on the certificate grid did not, despite small nodal errors. On this problem, moving
+the operator's output onto the triangle mesh narrowed its bounds from $10^3$ times
+the impedance to a few percent, and twice as many Fourier modes then brought them below
+1\%, whereas more training members did not.
 
 A user supplies the specification, a tensor grid whose lines contain the breakpoints
 of the geometry and of the tiles, and the nodal values of the potential, and
@@ -739,7 +874,8 @@ mesh evaluates its potential at the nodes of the grid and gives the boundary nod
 their exact values, and the adapter then costs about as much as a primal solve. The
 vectorized check of \cite{dovelos2026} takes 4--15\% of our solver's time for both
 fields and about 30\% of FEniCSx's \SI{3.8}{s}. A surrogate built for the native route outputs both
-fields on the grid, so its certificate costs one forward pass and one check.
+fields on the grid, so its certificate costs one forward pass and one check. An
+operator with output on another mesh adds a transfer, which takes \SI{0.02}{s} here.
 
 The route also determines which bounds come from the solver. Solvers that return
 both fields, as FEniCSx did here and as the reduced-order surrogates do by
@@ -755,10 +891,15 @@ to the certificate grid, which a checker for the solver's own elements would rem
 Tile bounds use the global $\eta$, so local quantities are certified less tightly
 than a converged mesh study estimates them, and localized bounds are the main open
 improvement. Three LLM-written programs and five plausible bugs are a case study, too
-few for statistics. The neural operators were trained on 32 and 64 members
-without tuning. An operator trained on the coefficients of a basis consistent with
-the solver, or one working on a grid without long thin cells, may perform better;
-projecting our operators' outputs in the nodal $\ell^2$ norm was not enough. The checker, our solver, and the adapter share one implementation of the
+few for statistics. The neural operators were not tuned beyond the number of Fourier
+modes, with one training run per variant. The variants with more training members and
+more Fourier modes were run after the first trained operator had been evaluated on
+the same 20 tests, and all variants were selected on the calibration members only.
+On this two-dimensional problem, a certified prediction of the operator is only
+about \SI{0.4}{s} faster than a certified FEniCSx solve on the same mesh, whose
+interval is 2--3$\times10^5$ times narrower. A substantial time saving from certified surrogates
+would therefore have to come from larger problems, in which a solve is expensive
+while the check remains linear in the size of the grid. The checker, our solver, and the adapter share one implementation of the
 specification's boundary-node rules, so an error there would be common to all
 three. The vectorized checker is rigorous under the assumptions of \cite{dovelos2026}.
 
@@ -777,9 +918,11 @@ current as tightly as our own solver. It caught five
 plausible bugs and an LLM-written solver that a mesh study accepted, and it certified
 a correct LLM-written solver to 0.1\%. It gave valid bounds for each prediction of
 neural networks on a reduced basis, narrow inside their training range and valid
-outside it, where conformal intervals failed. It also exposed neural operators whose
-nodal errors were small but whose fields were not accurate in energy, even after
-projection onto the same basis. With the vectorized checker of \cite{dovelos2026},
+outside it, where conformal intervals failed. It also showed that a neural operator with free
+nodal outputs on a grid with cells as thin as \SI{1}{nm} received uninformative bounds
+despite small nodal errors. With its output mapped onto a triangle mesh, training in
+the energy norm, and twice as many Fourier modes, the same architecture received bounds
+narrower than 1\% in all 12 tests inside its training range. With the vectorized checker of \cite{dovelos2026},
 a native certificate costs 4--15\% of our solver's time to check, and a
 potential-only output also needs the adapter, about one primal solve.
 
@@ -791,13 +934,15 @@ verified checker, and three-dimensional certificates.
 \section*{Code Availability}
 The checker, the solvers, the stored LLM-written programs and plausible bugs, and
 the scripts that reproduce every number in this paper are available at
-\url{https://github.com/kostisdov/certsim} (tag \texttt{v2.0-preprint}) under the
+\url{https://github.com/kostisdov/certsim} (tag \texttt{v2.1-preprint}) under the
 Apache License 2.0.
 
 \begin{thebibliography}{99}
+\bibitem{carrara2026} D.~Carrara, M.~Hirschvogel, F.~Bonizzoni, S.~Pagani, S.~Pezzuto, and F.~Regazzoni, ``Shape-informed cardiac mechanics surrogates in data-scarce regimes via geometric encoding and generative augmentation,'' \emph{npj Digit. Med.}, 2026, doi: 10.1038/s41746-026-03383-x.
 \bibitem{roache1998} P.~J.~Roache, \emph{Verification and Validation in Computational Science and Engineering}. Albuquerque, NM, USA: Hermosa, 1998.
 \bibitem{celik2008} I.~B.~Celik, U.~Ghia, P.~J.~Roache, C.~J.~Freitas, H.~Coleman, and P.~E.~Raad, ``Procedure for estimation and reporting of uncertainty due to discretization in CFD applications,'' \emph{J. Fluids Eng.}, vol.~130, no.~7, Art.~no.~078001, 2008, doi: 10.1115/1.2960953.
 \bibitem{angelopoulos2023} A.~N.~Angelopoulos and S.~Bates, ``Conformal prediction: A gentle introduction,'' \emph{Found. Trends Mach. Learn.}, vol.~16, no.~4, pp.~494--591, 2023, doi: 10.1561/2200000101.
+\bibitem{lorenzon2026} G.~Lorenzon and F.~Regazzoni, ``Optimal transport dropout for structured predictive uncertainty,'' arXiv:2609.33377, 2026.
 \bibitem{vovk2013} V.~Vovk, ``Conditional validity of inductive conformal predictors,'' \emph{Mach. Learn.}, vol.~92, no.~2--3, pp.~349--376, 2013, doi: 10.1007/s10994-013-5355-6.
 \bibitem{barber2021} R.~Foygel Barber, E.~J.~Cand\`es, A.~Ramdas, and R.~J.~Tibshirani, ``The limits of distribution-free conditional predictive inference,'' \emph{Inf. Inference}, vol.~10, no.~2, pp.~455--482, 2021, doi: 10.1093/imaiai/iaaa017.
 \bibitem{dovelos2026} K.~Dovelos, ``Certificate-based verification of pulsed field ablation models,'' arXiv:2611.18148, 2026.
@@ -831,11 +976,13 @@ Apache License 2.0.
 \bibitem{bukhari2026} M.~J.~Bukhari, ``Aequa: Gap-certified physics-informed neural networks for incompressible power-law flow,'' SSRN preprint, 2026, doi: 10.2139/ssrn.7517498.
 \bibitem{codepde2025} S.~Li, T.~Marwah, J.~Shen, W.~Sun, A.~Risteski, Y.~Yang, and A.~Talwalkar, ``CodePDE: An inference framework for LLM-driven PDE solver generation,'' \emph{Trans. Mach. Learn. Res.}, 2026, arXiv:2505.08783.
 \bibitem{song2026} Z.~Song, Y.~Liu, C.~Wan, C.~Li, L.~Liu, Y.~Li, and C.~Yuan, ``Your simulation runs but solves the wrong physics: PDE-grounded intent verification for LLM-generated multiphysics simulation code,'' arXiv:2605.09360, 2026.
+\bibitem{lee2026} Y.~Lee, S.~Liu, J.~Darbon, and G.~E.~Karniadakis, ``Multi-agent system for automatic discovery of Pareto-optimal meta-solvers for PDEs,'' arXiv:2611.31611, 2026.
 \bibitem{geuzaine2009} C.~Geuzaine and J.-F.~Remacle, ``Gmsh: A 3-D finite element mesh generator with built-in pre- and post-processing facilities,'' \emph{Int. J. Numer. Methods Eng.}, vol.~79, no.~11, pp.~1309--1331, 2009, doi: 10.1002/nme.2579.
 \bibitem{stern2001} F.~Stern, R.~V.~Wilson, H.~W.~Coleman, and E.~G.~Paterson, ``Comprehensive approach to verification and validation of CFD simulations---Part~1: Methodology and procedures,'' \emph{J. Fluids Eng.}, vol.~123, no.~4, pp.~793--802, 2001, doi: 10.1115/1.1412235.
 \bibitem{kossaifi2024} J.~Kossaifi, N.~Kovachki, Z.~Li, D.~Pitt, M.~Liu-Schiaffini, R.~J.~George, B.~Bonev, K.~Azizzadenesheli, J.~Berner, V.~Duruisseaux, and A.~Anandkumar, ``A library for learning neural operators,'' \emph{J. Mach. Learn. Res.}, vol.~27, no.~205, pp.~1--6, 2026, arXiv:2412.10354.
 \bibitem{hesthaven2018} J.~S.~Hesthaven and S.~Ubbiali, ``Non-intrusive reduced order modeling of nonlinear problems using neural networks,'' \emph{J. Comput. Phys.}, vol.~363, pp.~55--78, 2018, doi: 10.1016/j.jcp.2018.02.037.
 \bibitem{li2021} Z.~Li, N.~Kovachki, K.~Azizzadenesheli, B.~Liu, K.~Bhattacharya, A.~Stuart, and A.~Anandkumar, ``Fourier neural operator for parametric partial differential equations,'' in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2021, arXiv:2010.08895.
+\bibitem{zhang2024} E.~Zhang, A.~Kahana, A.~Kopani\v{c}\'akov\'a, E.~Turkel, R.~Ranade, J.~Pathak, and G.~E.~Karniadakis, ``Blending neural operators and relaxation methods in PDE numerical solvers,'' \emph{Nat. Mach. Intell.}, vol.~6, no.~11, pp.~1303--1313, 2024, doi: 10.1038/s42256-024-00910-x.
 \bibitem{sukumar2022} N.~Sukumar and A.~Srivastava, ``Exact imposition of boundary conditions with distance functions in physics-informed deep neural networks,'' \emph{Comput. Methods Appl. Mech. Eng.}, vol.~389, Art.~no.~114333, 2022, doi: 10.1016/j.cma.2021.114333.
 \end{thebibliography}
 

@@ -1,0 +1,32 @@
+{
+ "mesh": {
+  "cells": 12911,
+  "h_min": 9.376918420576904e-10,
+  "h_max": 0.006659610550708121,
+  "aspect_max": 1.8025481968565695,
+  "aspect_p99": 1.396020727424269,
+  "cells_below_10nm": 452,
+  "cells_below_1um": 1870,
+  "dofs": 58639,
+  "flips_under_r2": 0,
+  "h_fine": 0.00025,
+  "h0": 1e-09,
+  "mesh_seconds": 0.24433720800152514
+ },
+ "dofs_v": 58639,
+ "dofs_psi": 58639,
+ "max_corner_distance_of_cells_below_10nm": 4.8477173707671057e-08,
+ "max_corner_distance_of_cells_below_1um": 4.714423346585108e-06,
+ "P_rows_sum_to_one": true,
+ "T_rows_sum_to_one_on_located_nodes": true,
+ "T_worst_barycentric_outside": [
+  -0.0,
+  3.91520150768709e-16
+ ],
+ "nnz": {
+  "P_v": 234556,
+  "P_psi": 234556,
+  "T_v": 4102480,
+  "T_psi": 4102480
+ }
+}

@@ -1,0 +1,5 @@
+data_*/
+*.npz
+results/scratch/
+__pycache__/
+*.pt

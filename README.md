@@ -16,7 +16,8 @@ in two papers:
 
 > K. Dovelos, "Verifying the Outputs of PDE Solvers: From Finite Elements to Neural
 > Surrogates," [arXiv:2611.31211](https://arxiv.org/abs/2611.31211), 2026. Source and PDF in
-> [`papers/2-verify-the-output/`](papers/2-verify-the-output/); tag `v2.0-preprint`.
+> [`papers/2-verify-the-output/`](papers/2-verify-the-output/); tag `v2.0-preprint` (arXiv v1),
+> tag `v2.1-preprint` (arXiv v2).
 
 Each tag is the version described in its paper.
 

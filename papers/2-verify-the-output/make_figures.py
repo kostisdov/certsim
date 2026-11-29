@@ -78,32 +78,42 @@ def fig_surrogate():
 
 
 def fig_operator():
-    """Certified width per test for the two-input surrogates on the certificate grid (E3c)."""
+    """Certified width per test for the two-input surrogates (E3c, and E3h for the triangle output)."""
     runs = [("results_reduced.json", "reduced-order surrogate", "s", "C0"),
+            ("results_nodal.json", "neural operator, nodal loss, certificate grid", "o", "C3"),
+            ("results_energy.json", "neural operator, energy loss, certificate grid", "^", "C1"),
             ("projected", "neural operator, nodal loss, projected onto 12 POD modes", "D", "C2"),
-            ("results_energy.json", "neural operator, energy loss", "^", "C1"),
-            ("results_nodal.json", "neural operator, nodal loss", "o", "C3")]
-    res = {f: json.loads((EXP / "e3c_operator" / f).read_text()) for f, *_ in runs if f != "projected"}
+            ("tri_untrained", "neural operator, nodal loss, output on triangles", "v", "C4"),
+            ("tri_final", "neural operator, output on triangles, energy loss, $96\\times48$ modes", "P", "k")]
+    res = {f: json.loads((EXP / "e3c_operator" / f).read_text()) for f, *_ in runs if f.endswith(".json")}
     proj = json.loads((EXP / "e3c_operator" / "results_projected.json").read_text())["rows"]
     res["projected"] = {"test_in": proj["nodal/test_in/K12"], "test_out": proj["nodal/test_out/K12"]}
+    tri = EXP / "e3h_mesh_operator" / "results"
+    for key, folder in (("tri_untrained", tri / "stage2" / "runs" / "untrained"),
+                        ("tri_final", tri / "stage3" / "runs" / "n256_modes96")):
+        res[key] = {}
+        for group in ("test_in", "test_out"):
+            rows = [json.loads(f.read_text()) for f in sorted(folder.glob(f"{group}_*.json"))]
+            res[key][group] = [{"rho": r["rho"], "L": r["L"], "contains_truth": r["contains"],
+                                "cert_rel_width": r["rigorous"]["width"]} for r in rows]
     ref = res["results_reduced.json"]
     order_in = np.argsort([t["rho"] for t in ref["test_in"]])
     n_in, n_out = len(order_in), len(ref["test_out"])
     x_in, x_out = np.arange(n_in), n_in + 0.8 + 1.5 * np.arange(n_out)
-    fig, ax = plt.subplots(figsize=(6.4, 3.0))
+    fig, ax = plt.subplots(figsize=(6.4, 3.2))
     ax.axvspan(-0.6, n_in - 0.4, color="0.5", alpha=0.12, lw=0)
-    ax.axhline(1.0, color="k", lw=0.8, ls=(0, (4, 3)))
-    ax.annotate("width equal to the impedance", (x_out[-1] + 0.6, 1.0), (0, 3), textcoords="offset points",
-                ha="right", va="bottom", fontsize=7)
+    ax.axhline(1.0, color="k", lw=0.8, ls=(0, (4, 3)), label="width equal to the impedance")
+    ax.axhline(1e-2, color="0.4", lw=0.8, ls=":", label="width of 1%")
     for f, label, marker, color in runs:
         rows_in = [res[f]["test_in"][i] for i in order_in]
-        assert all(a["rho"] == b["rho"] and a["L"] == b["L"] for a, b in zip(rows_in, [ref["test_in"][i] for i in order_in]))
+        assert all(abs(a["rho"] - b["rho"]) < 1e-12 and abs(a["L"] - b["L"]) < 1e-15
+                   for a, b in zip(rows_in + res[f]["test_out"], [ref["test_in"][i] for i in order_in] + ref["test_out"]))
         assert all(r["contains_truth"] for r in rows_in + res[f]["test_out"])
         w = [r["cert_rel_width"] for r in rows_in + res[f]["test_out"]]
         ax.semilogy(np.r_[x_in, x_out], w, marker, color=color, ms=5, label=label)
     ax.set_xticks(x_out, [f"{t['rho']:g}\n{t['L'] * 1e3:g}" for t in ref["test_out"]], fontsize=7)
     ax.text(x_out[0] - 0.7, -0.025, "$\\rho$\n$L$ (mm)", transform=ax.get_xaxis_transform(), ha="right", va="top", fontsize=7)
-    ax.text((n_in - 1) / 2, 3e-3, "inside the training range\n(12 tests, by increasing $\\rho$)", ha="center", va="center", fontsize=7)
+    ax.text((n_in - 1) / 2, 2e-4, "inside the training range\n(12 tests, by increasing $\\rho$)", ha="center", va="center", fontsize=7)
     ax.text(x_out.mean(), 3e-5, "outside the training range", ha="center", va="center", fontsize=7)
     ax.set_xlim(-0.6, x_out[-1] + 0.6)
     ax.set_ylabel("relative width of the\ncertified impedance interval")
