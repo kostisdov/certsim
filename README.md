@@ -121,6 +121,30 @@ PyTorch environment in `experiments/e3b_fno` (about 1.5 hours of training on an
 Apple M5 Pro GPU). A full run from scratch reproduces the paper's results files,
 up to rounding in the last digits.
 
+## Citation
+
+If you use this code, please cite the papers:
+
+```bibtex
+@misc{dovelos2026pfa,
+  author        = {Konstantinos Dovelos},
+  title         = {Certificate-Based Verification of Pulsed Field Ablation Models},
+  year          = {2026},
+  eprint        = {2611.18148},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CE}
+}
+
+@misc{dovelos2026verify,
+  author        = {Konstantinos Dovelos},
+  title         = {Verifying the Outputs of {PDE} Solvers: From Finite Elements to Neural Surrogates},
+  year          = {2026},
+  eprint        = {2611.31211},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CE}
+}
+```
+
 ## Licence
 
 Apache License 2.0, see [LICENSE](LICENSE). Copyright 2026 Konstantinos Dovelos.
